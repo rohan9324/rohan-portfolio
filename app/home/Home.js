@@ -98,7 +98,7 @@ const experience = [
 ];
 
 const stats = [
-  { to: 1, suffix: "+", label: "Year of experience" },
+  { to: 1.5, suffix: "+", label: "Year of experience" },
   { to: 4, suffix: "", label: "Projects showcased" },
   { to: 12, suffix: "", label: "Core technologies" }
 ];

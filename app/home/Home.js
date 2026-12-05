@@ -159,7 +159,7 @@ function Magnetic({ children, strength = 0.25 }) {
   );
 }
 
-// 3D tilt that follows the cursor
+// 3D tilt that follows the cursor (mouse only, so touch scrolling is never blocked)
 function Tilt({ children, className = "", max = 7 }) {
   const ref = useRef(null);
   const px = useMotionValue(0);
@@ -167,12 +167,13 @@ function Tilt({ children, className = "", max = 7 }) {
   const rx = useSpring(useTransform(py, [-0.5, 0.5], [max, -max]), { stiffness: 150, damping: 16 });
   const ry = useSpring(useTransform(px, [-0.5, 0.5], [-max, max]), { stiffness: 150, damping: 16 });
   const move = (e) => {
+    if (e.pointerType && e.pointerType !== "mouse") return;
     const r = ref.current.getBoundingClientRect();
     px.set((e.clientX - r.left) / r.width - 0.5);
     py.set((e.clientY - r.top) / r.height - 0.5);
   };
   return (
-    <motion.div ref={ref} className={className} style={{ rotateX: rx, rotateY: ry, transformPerspective: 1000 }} onMouseMove={move} onMouseLeave={() => { px.set(0); py.set(0); }}>
+    <motion.div ref={ref} className={className} style={{ rotateX: rx, rotateY: ry, transformPerspective: 1000 }} onPointerMove={move} onPointerLeave={() => { px.set(0); py.set(0); }}>
       {children}
     </motion.div>
   );
@@ -269,10 +270,14 @@ function useMumbaiTime() {
 }
 
 /* ------------------------------- ANIMATED BACKGROUND ------------------------------ */
-// Drifting colour glows + particle network that reacts to the cursor (colours follow the theme)
+// Falling code rain that lights up near the cursor, plus drifting glows and a soft cursor spotlight.
+// Colours follow the theme. Paused when the tab is hidden, static when reduced motion is on.
+const RAIN_CHARS = "{}[]()<>/=;:+-*#$&01_";
+
 function Background({ theme }) {
   const canvasRef = useRef(null);
-  const rgbRef = useRef("91,157,255");
+  const bgRef = useRef(null);
+  const rgbRef = useRef("120,170,255");
 
   useEffect(() => { rgbRef.current = theme === "dark" ? "120,170,255" : "37,99,235"; }, [theme]);
 
@@ -281,13 +286,18 @@ function Background({ theme }) {
     const ctx = canvas.getContext("2d");
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const mouse = { x: -9999, y: -9999 };
-    let w = 0, h = 0, raf = 0, pts = [];
+    const FS = 15;      // font size in px
+    const COL_W = 26;   // column spacing in px
+    let w = 0, h = 0, raf = 0, drops = [];
 
     const seed = () => {
-      const n = Math.max(24, Math.min(80, Math.floor((w * h) / 18000)));
-      pts = Array.from({ length: n }, () => ({
-        x: Math.random() * w, y: Math.random() * h,
-        vx: (Math.random() - 0.5) * 0.3, vy: (Math.random() - 0.5) * 0.3, r: Math.random() * 1.2 + 0.6
+      const n = Math.ceil(w / COL_W);
+      drops = Array.from({ length: n }, (_, i) => ({
+        x: i * COL_W + 6,
+        y: Math.random() * h,
+        speed: 0.5 + Math.random() * 1.1,
+        len: 8 + Math.floor(Math.random() * 14),
+        off: Math.floor(Math.random() * RAIN_CHARS.length)
       }));
     };
     const resize = () => {
@@ -297,65 +307,68 @@ function Background({ theme }) {
       canvas.width = w * dpr; canvas.height = h * dpr;
       canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (widthChanged || !pts.length) seed();
+      ctx.font = `500 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
+      ctx.textBaseline = "top";
+      if (widthChanged || !drops.length) seed();
     };
     const draw = () => {
       const c = rgbRef.current;
       ctx.clearRect(0, 0, w, h);
-      for (let i = 0; i < pts.length; i++) {
-        const p = pts[i];
-        if (!reduce) {
-          p.x += p.vx; p.y += p.vy;
-          if (p.x < 0 || p.x > w) p.vx *= -1;
-          if (p.y < 0 || p.y > h) p.vy *= -1;
+      for (let i = 0; i < drops.length; i++) {
+        const d = drops[i];
+        if (!reduce) d.y += d.speed;
+        const row = Math.floor(d.y / FS);
+        for (let k = 0; k < d.len; k++) {
+          const cy = d.y - k * FS;
+          if (cy < -FS || cy > h) continue;
+          let a = (1 - k / d.len) * 0.28;
+          if (k === 0) a = 0.55;
+          const dist = Math.hypot(d.x - mouse.x, cy - mouse.y);
+          if (dist < 170) a += (1 - dist / 170) * 0.55;
+          ctx.fillStyle = `rgba(${c},${Math.min(a, 0.95)})`;
+          ctx.fillText(RAIN_CHARS[(row - k + i * 13 + d.off + RAIN_CHARS.length * 50) % RAIN_CHARS.length], d.x, cy);
         }
-        const dx = p.x - mouse.x, dy = p.y - mouse.y, d = Math.hypot(dx, dy);
-        if (d < 110 && d > 0) { p.x += (dx / d) * 1.1; p.y += (dy / d) * 1.1; }
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${c},.55)`;
-        ctx.fill();
-        for (let j = i + 1; j < pts.length; j++) {
-          const q = pts[j], dist = Math.hypot(p.x - q.x, p.y - q.y);
-          if (dist < 125) {
-            ctx.strokeStyle = `rgba(${c},${(1 - dist / 125) * 0.2})`;
-            ctx.lineWidth = 1;
-            ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
-          }
-        }
-        if (d < 150) {
-          ctx.strokeStyle = `rgba(${c},${(1 - d / 150) * 0.45})`;
-          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(mouse.x, mouse.y); ctx.stroke();
+        if (d.y - d.len * FS > h) {
+          d.y = -Math.random() * h * 0.4;
+          d.speed = 0.5 + Math.random() * 1.1;
+          d.len = 8 + Math.floor(Math.random() * 14);
         }
       }
       if (!reduce) raf = requestAnimationFrame(draw);
     };
-    const onMove = (e) => { mouse.x = e.clientX; mouse.y = e.clientY; };
+    const onMove = (e) => {
+      mouse.x = e.clientX; mouse.y = e.clientY;
+      if (bgRef.current) {
+        bgRef.current.style.setProperty("--cx", `${e.clientX}px`);
+        bgRef.current.style.setProperty("--cy", `${e.clientY}px`);
+      }
+    };
     const onLeave = () => { mouse.x = -9999; mouse.y = -9999; };
     const onVis = () => {
-      if (document.hidden) cancelAnimationFrame(raf);
-      else if (!reduce) raf = requestAnimationFrame(draw);
+      cancelAnimationFrame(raf);
+      if (!document.hidden && !reduce) raf = requestAnimationFrame(draw);
     };
 
     resize(); draw();
     window.addEventListener("resize", resize);
-    window.addEventListener("mousemove", onMove, { passive: true });
+    window.addEventListener("pointermove", onMove, { passive: true });
     document.addEventListener("mouseleave", onLeave);
     document.addEventListener("visibilitychange", onVis);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
-      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("pointermove", onMove);
       document.removeEventListener("mouseleave", onLeave);
       document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
 
   return (
-    <div className="bg" aria-hidden="true">
+    <div className="bg" ref={bgRef} aria-hidden="true">
       <i className="glow g1" /><i className="glow g2" /><i className="glow g3" />
       <div className="bg-grid" />
       <canvas ref={canvasRef} className="bg-canvas" />
+      <div className="bg-spot" />
     </div>
   );
 }
@@ -483,8 +496,8 @@ export default function Home() {
           <div className="hero-layout">
             <motion.div className="hero-copy" initial="hidden" animate="visible" variants={{ visible: { transition: { staggerChildren: 0.1, delayChildren: 0.1 } } }}>
               <motion.p variants={reveal} className="status"><i className="dot" /> Available for opportunities</motion.p>
-              <motion.h1 variants={reveal}>Hi, I&apos;m Rohan Singh.</motion.h1>
-              <motion.p variants={reveal} className="role-line">I&apos;m a <span className="role">{role}</span><span className="caret" /></motion.p>
+              <motion.h1 variants={reveal}>Hi, I&apos;m <span className="grad-text">Rohan Singh.</span></motion.h1>
+              <motion.p variants={reveal} className="role-line"><span className="prompt">&gt;</span> I&apos;m a <span className="role">{role}</span><span className="caret" /></motion.p>
               <motion.p variants={reveal} className="intro">I build fast, responsive web and mobile products, from the Next.js interface to the PHP and MySQL services behind it. Currently at ENATS LLP in Mumbai.</motion.p>
               <motion.div variants={reveal}><ResumeButtons /></motion.div>
               <motion.div variants={reveal} className="socials">
@@ -498,18 +511,36 @@ export default function Home() {
             <motion.div className="hero-art" initial={{ opacity: 0, y: 40, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 1, delay: 0.4, ease: EASE }}>
               <motion.div className="photo-wrap" style={{ y: photoY }}>
                 <Tilt className="photo-tilt">
-                  <div className="photo-card">
-                    <div className="photo-inner">
-                      {imgOk ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img className="photo" src={PHOTO_FILE} alt="Rohan Singh" onError={() => setImgOk(false)} />
-                      ) : (
-                        <div className="photo-fallback">RS</div>
-                      )}
-                      <div className="photo-shade" />
-                      <div className="photo-caption">
-                        <h3>Rohan Singh</h3>
-                        <p>Full Stack Developer, ENATS LLP</p>
+                  <div className="ide">
+                    <div className="ide-in">
+                      <div className="ide-bar">
+                        <i /><i /><i />
+                        <span className="ide-file">rohan.jsx</span>
+                        <span className="ide-live"><i className="dot" /> live</span>
+                      </div>
+                      <div className="photo-frame">
+                        {imgOk ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img className="photo" src={PHOTO_FILE} alt="Rohan Singh" onError={() => setImgOk(false)} />
+                        ) : (
+                          <div className="photo-fallback">RS</div>
+                        )}
+                        <div className="photo-tint" />
+                        <div className="photo-shade" />
+                        <i className="scan" />
+                        <i className="corner tl" /><i className="corner tr" /><i className="corner bl" /><i className="corner br" />
+                        <div className="photo-caption">
+                          <h3>Rohan Singh</h3>
+                          <p>Full Stack Developer, ENATS LLP</p>
+                        </div>
+                      </div>
+                      <div className="ide-code" aria-hidden="true">
+                        <span className="ln"><span className="k">const</span> <span className="f">rohan</span> = {"{"}</span>
+                        <span className="ln">{"  "}role: <span className="s">&quot;Full Stack Dev&quot;</span>,</span>
+                        <span className="ln">{"  "}stack: [<span className="s">&quot;Next&quot;</span>, <span className="s">&quot;PHP&quot;</span>],</span>
+                        <span className="ln">{"  "}openToWork: <span className="n">true</span>,</span>
+                        <span className="ln">{"}"};</span>
+                        <span className="ln"><span className="cm">// </span><span className="f">shipIt</span>()<span className="caret" /></span>
                       </div>
                     </div>
                   </div>
@@ -521,6 +552,18 @@ export default function Home() {
             </motion.div>
           </div>
         </section>
+
+        {/* TECH MARQUEE */}
+        <div className="marquee" aria-hidden="true">
+          <div className="marquee-track">
+            {[0, 1].map((k) =>
+              skills.map((s) => {
+                const Icon = s.icon;
+                return <span className="marquee-item" key={`${s.name}-${k}`}><Icon /> {s.name}</span>;
+              })
+            )}
+          </div>
+        </div>
 
         {/* ABOUT */}
         <section className="section about" id="about">

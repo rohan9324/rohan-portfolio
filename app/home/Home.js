@@ -5,9 +5,9 @@ import {
   AnimatePresence, motion, MotionConfig, useInView, useMotionValue, useScroll, useSpring, useTransform
 } from "framer-motion";
 import {
-  FaArrowRight, FaArrowUpRightFromSquare, FaBars, FaCheck, FaCloud, FaCode, FaCopy, FaDownload, FaEye,
-  FaGamepad, FaGithub, FaGooglePlay, FaInstagram, FaLocationDot, FaMobileScreen, FaMoon, FaReact, FaSun,
-  FaWhatsapp, FaXmark
+  FaArrowUpRightFromSquare, FaCheck, FaCloud, FaCode, FaCopy, FaDownload, FaEye, FaFolderOpen,
+  FaGamepad, FaGithub, FaGooglePlay, FaHouse, FaInstagram, FaLayerGroup, FaLocationDot, FaMobileScreen,
+  FaMoon, FaPaperPlane, FaReact, FaRoute, FaSun, FaUser, FaWhatsapp
 } from "react-icons/fa6";
 import { SiGmail, SiJavascript, SiLaravel, SiMongodb, SiMysql, SiNextdotjs, SiNodedotjs, SiPhp } from "react-icons/si";
 import "./Home.css";
@@ -33,8 +33,17 @@ const MAILTO_LINK = `mailto:${EMAIL}?subject=${encodeURIComponent(MAIL_SUBJECT)}
 const GMAIL_LINK = `https://mail.google.com/mail/?view=cm&fs=1&to=${EMAIL}&su=${encodeURIComponent(MAIL_SUBJECT)}`;
 
 const ROLES = ["Full Stack Developer", "Next.js & React Developer", "PHP & MySQL Engineer", "API Integrator"];
-const NAV = ["About", "Skills", "Projects", "Journey", "Contact"];
 const EASE = [0.22, 0.8, 0.2, 1];
+
+// Bottom dock navigation
+const NAV = [
+  { id: "home", label: "Home", icon: FaHouse },
+  { id: "about", label: "About", icon: FaUser },
+  { id: "skills", label: "Skills", icon: FaLayerGroup },
+  { id: "projects", label: "Projects", icon: FaFolderOpen },
+  { id: "journey", label: "Journey", icon: FaRoute },
+  { id: "contact", label: "Contact", icon: FaPaperPlane }
+];
 
 /* ----------------------------------- DATA ----------------------------------- */
 const skills = [
@@ -98,7 +107,7 @@ const experience = [
 ];
 
 const stats = [
-  { to: 1.5, suffix: "+", label: "Year of experience" },
+  { to: 1.5, suffix: "+", label: "Years of experience" },
   { to: 4, suffix: "", label: "Projects showcased" },
   { to: 12, suffix: "", label: "Core technologies" }
 ];
@@ -119,12 +128,12 @@ const channels = [
 
 /* ------------------------------- ANIMATION BITS ------------------------------ */
 const reveal = {
-  hidden: { opacity: 0, y: 24 },
-  visible: (i = 0) => ({ opacity: 1, y: 0, transition: { duration: 0.7, delay: i * 0.08, ease: EASE } })
+  hidden: { opacity: 0, y: 22 },
+  visible: (i = 0) => ({ opacity: 1, y: 0, transition: { duration: 0.65, delay: i * 0.08, ease: EASE } })
 };
-const inView = { initial: "hidden", whileInView: "visible", viewport: { once: true, amount: 0.2 } };
+const inView = { initial: "hidden", whileInView: "visible", viewport: { once: true, amount: 0.15 } };
 
-// Heading that reveals line by line from behind a mask
+// Section heading that slides up from behind a mask, line by line
 function Heading({ lines, className = "" }) {
   return (
     <h2 className={`heading ${className}`}>
@@ -140,8 +149,8 @@ function Heading({ lines, className = "" }) {
   );
 }
 
-// Moves its child slightly towards the cursor
-function Magnetic({ children, strength = 0.25 }) {
+// Moves its child slightly towards the cursor (mouse only)
+function Magnetic({ children, strength = 0.22 }) {
   const ref = useRef(null);
   const x = useMotionValue(0);
   const y = useMotionValue(0);
@@ -160,7 +169,7 @@ function Magnetic({ children, strength = 0.25 }) {
 }
 
 // 3D tilt that follows the cursor (mouse only, so touch scrolling is never blocked)
-function Tilt({ children, className = "", max = 7 }) {
+function Tilt({ children, className = "", max = 6 }) {
   const ref = useRef(null);
   const px = useMotionValue(0);
   const py = useMotionValue(0);
@@ -196,13 +205,15 @@ function CountUp({ to, suffix = "" }) {
     const t0 = performance.now();
     const tick = (now) => {
       const p = Math.min(1, (now - t0) / 1600);
-      setV(Math.round(to * (1 - Math.pow(1 - p, 4))));
+      const eased = 1 - Math.pow(1 - p, 4);
+      // keep one decimal so 1.5 does not jump to 2
+      setV(Math.round(to * eased * 10) / 10);
       if (p < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [seen, to]);
-  return <span ref={ref}>{v}{suffix}</span>;
+  return <span ref={ref}>{Number.isInteger(v) ? v : v.toFixed(1)}{suffix}</span>;
 }
 
 function ResumeButtons() {
@@ -270,34 +281,31 @@ function useMumbaiTime() {
 }
 
 /* ------------------------------- ANIMATED BACKGROUND ------------------------------ */
-// Falling code rain that lights up near the cursor, plus drifting glows and a soft cursor spotlight.
-// Colours follow the theme. Paused when the tab is hidden, static when reduced motion is on.
-const RAIN_CHARS = "{}[]()<>/=;:+-*#$&01_";
-
+// Drifting colour blobs, a dot grid, a connected particle network that reacts to the cursor,
+// and a soft cursor spotlight. Colours follow the theme. Paused when the tab is hidden,
+// static when reduced motion is on.
 function Background({ theme }) {
   const canvasRef = useRef(null);
   const bgRef = useRef(null);
-  const rgbRef = useRef("120,170,255");
+  const rgbRef = useRef("255,77,109");
 
-  useEffect(() => { rgbRef.current = theme === "dark" ? "120,170,255" : "37,99,235"; }, [theme]);
+  useEffect(() => { rgbRef.current = theme === "dark" ? "255,120,140" : "225,29,72"; }, [theme]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas.getContext("2d");
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const mouse = { x: -9999, y: -9999 };
-    const FS = 15;      // font size in px
-    const COL_W = 26;   // column spacing in px
-    let w = 0, h = 0, raf = 0, drops = [];
+    const LINK = 120;     // max distance for a line between two particles
+    const MOUSE_R = 170;  // cursor influence radius
+    let w = 0, h = 0, raf = 0, pts = [];
 
     const seed = () => {
-      const n = Math.ceil(w / COL_W);
-      drops = Array.from({ length: n }, (_, i) => ({
-        x: i * COL_W + 6,
-        y: Math.random() * h,
-        speed: 0.5 + Math.random() * 1.1,
-        len: 8 + Math.floor(Math.random() * 14),
-        off: Math.floor(Math.random() * RAIN_CHARS.length)
+      const n = Math.min(80, Math.max(24, Math.round((w * h) / 20000)));
+      pts = Array.from({ length: n }, () => ({
+        x: Math.random() * w, y: Math.random() * h,
+        vx: (Math.random() - 0.5) * 0.35, vy: (Math.random() - 0.5) * 0.35,
+        r: 1 + Math.random() * 1.4
       }));
     };
     const resize = () => {
@@ -307,31 +315,34 @@ function Background({ theme }) {
       canvas.width = w * dpr; canvas.height = h * dpr;
       canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.font = `500 ${FS}px "JetBrains Mono", ui-monospace, monospace`;
-      ctx.textBaseline = "top";
-      if (widthChanged || !drops.length) seed();
+      if (widthChanged || !pts.length) seed();
     };
     const draw = () => {
       const c = rgbRef.current;
       ctx.clearRect(0, 0, w, h);
-      for (let i = 0; i < drops.length; i++) {
-        const d = drops[i];
-        if (!reduce) d.y += d.speed;
-        const row = Math.floor(d.y / FS);
-        for (let k = 0; k < d.len; k++) {
-          const cy = d.y - k * FS;
-          if (cy < -FS || cy > h) continue;
-          let a = (1 - k / d.len) * 0.28;
-          if (k === 0) a = 0.55;
-          const dist = Math.hypot(d.x - mouse.x, cy - mouse.y);
-          if (dist < 170) a += (1 - dist / 170) * 0.55;
-          ctx.fillStyle = `rgba(${c},${Math.min(a, 0.95)})`;
-          ctx.fillText(RAIN_CHARS[(row - k + i * 13 + d.off + RAIN_CHARS.length * 50) % RAIN_CHARS.length], d.x, cy);
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        if (!reduce) {
+          p.x += p.vx; p.y += p.vy;
+          if (p.x < -10) p.x = w + 10; else if (p.x > w + 10) p.x = -10;
+          if (p.y < -10) p.y = h + 10; else if (p.y > h + 10) p.y = -10;
         }
-        if (d.y - d.len * FS > h) {
-          d.y = -Math.random() * h * 0.4;
-          d.speed = 0.5 + Math.random() * 1.1;
-          d.len = 8 + Math.floor(Math.random() * 14);
+        ctx.fillStyle = `rgba(${c},0.55)`;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        for (let j = i + 1; j < pts.length; j++) {
+          const q = pts[j];
+          const d = Math.hypot(p.x - q.x, p.y - q.y);
+          if (d < LINK) {
+            ctx.strokeStyle = `rgba(${c},${(1 - d / LINK) * 0.22})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+          }
+        }
+        const md = Math.hypot(p.x - mouse.x, p.y - mouse.y);
+        if (md < MOUSE_R) {
+          ctx.strokeStyle = `rgba(${c},${(1 - md / MOUSE_R) * 0.55})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(mouse.x, mouse.y); ctx.stroke();
         }
       }
       if (!reduce) raf = requestAnimationFrame(draw);
@@ -365,8 +376,8 @@ function Background({ theme }) {
 
   return (
     <div className="bg" ref={bgRef} aria-hidden="true">
-      <i className="glow g1" /><i className="glow g2" /><i className="glow g3" />
-      <div className="bg-grid" />
+      <i className="blob b1" /><i className="blob b2" /><i className="blob b3" />
+      <div className="bg-dots" />
       <canvas ref={canvasRef} className="bg-canvas" />
       <div className="bg-spot" />
     </div>
@@ -375,14 +386,9 @@ function Background({ theme }) {
 
 /* ----------------------------------- PAGE ----------------------------------- */
 export default function Home() {
-  const [menu, setMenu] = useState(false);
   const [active, setActive] = useState("home");
-  const [showTop, setShowTop] = useState(false);
-  const [hideNav, setHideNav] = useState(false);
   const [imgOk, setImgOk] = useState(true);
-  const [cat, setCat] = useState(CATS[0]);
   const [toast, setToast] = useState("");
-  const lastY = useRef(0);
   const toastTimer = useRef(null);
 
   const [theme, toggleTheme] = useTheme();
@@ -391,7 +397,7 @@ export default function Home() {
 
   const { scrollY, scrollYProgress } = useScroll();
   const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 30 });
-  const photoY = useTransform(scrollY, [0, 700], [0, -40]);
+  const photoY = useTransform(scrollY, [0, 700], [0, -36]);
 
   const timelineRef = useRef(null);
   const { scrollYProgress: tlp } = useScroll({ target: timelineRef, offset: ["start 75%", "end 60%"] });
@@ -408,96 +414,57 @@ export default function Home() {
     catch { showToast(EMAIL); }
   }, [showToast]);
 
-  // Lock page scroll while the mobile menu is open
+  // Highlight the dock item of the section currently in view
   useEffect(() => {
-    document.body.style.overflow = menu ? "hidden" : "";
-    return () => { document.body.style.overflow = ""; };
-  }, [menu]);
-
-  // Back-to-top visibility, and navbar hides on scroll down / shows on scroll up
-  useEffect(() => {
-    const onScroll = () => {
-      const y = window.scrollY;
-      setShowTop(y > 600);
-      setHideNav(y > 120 && y > lastY.current);
-      lastY.current = y;
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  // Highlight the nav link of the section currently in view
-  useEffect(() => {
-    const ids = ["home", ...NAV.map((n) => n.toLowerCase())];
     const obs = new IntersectionObserver(
       (entries) => entries.forEach((e) => e.isIntersecting && setActive(e.target.id)),
       { rootMargin: "-45% 0px -50% 0px" }
     );
-    ids.forEach((id) => { const el = document.getElementById(id); if (el) obs.observe(el); });
+    NAV.forEach(({ id }) => { const el = document.getElementById(id); if (el) obs.observe(el); });
     return () => obs.disconnect();
   }, []);
-
-  const shown = skills.filter((s) => s.cat === cat);
 
   return (
     <MotionConfig reducedMotion="user">
       <main className="portfolio" id="home" data-theme={theme}>
         <Background theme={theme} />
 
-        {/* NAVBAR */}
-        <motion.header className="nav" initial={{ y: -80, opacity: 0 }} animate={{ y: hideNav && !menu ? -110 : 0, opacity: 1 }} transition={{ duration: 0.45, ease: EASE }}>
-          <div className="nav-inner">
-            <a className="logo" href="#home">Rohan<span>.</span></a>
-            <nav className="nav-links">
-              {NAV.map((x) => {
-                const id = x.toLowerCase();
-                return (
-                  <a key={x} href={`#${id}`} className={active === id ? "active" : ""}>
-                    {active === id && <motion.span layoutId="nav-pill" className="nav-pill" transition={{ type: "spring", stiffness: 380, damping: 32 }} />}
-                    <span>{x}</span>
-                  </a>
-                );
-              })}
-            </nav>
-            <div className="nav-right">
-              <button className="icon-btn" onClick={toggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.span key={theme} className="icon-swap" initial={{ rotate: -90, opacity: 0, scale: 0.5 }} animate={{ rotate: 0, opacity: 1, scale: 1 }} exit={{ rotate: 90, opacity: 0, scale: 0.5 }} transition={{ duration: 0.25 }}>
-                    {theme === "dark" ? <FaSun /> : <FaMoon />}
-                  </motion.span>
-                </AnimatePresence>
-              </button>
-              <a className="nav-cta" href="#contact">Let&apos;s talk <FaArrowRight /></a>
-              <button className="burger" onClick={() => setMenu(true)} aria-label="Open menu"><FaBars /></button>
-            </div>
-            <motion.i className="nav-progress" style={{ scaleX: progress }} />
+        {/* TOP BAR + SCROLL PROGRESS */}
+        <motion.i className="progress" style={{ scaleX: progress }} />
+        <motion.header className="top" initial={{ y: -60, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.6, ease: EASE }}>
+          <a className="logo" href="#home">Rohan<span>.</span></a>
+          <div className="top-right">
+            <a className="top-resume" href={RESUME_FILE} target="_blank" rel="noreferrer"><FaEye /> <span>Resume</span></a>
+            <button className="icon-btn" onClick={toggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span key={theme} className="icon-swap" initial={{ rotate: -90, opacity: 0, scale: 0.5 }} animate={{ rotate: 0, opacity: 1, scale: 1 }} exit={{ rotate: 90, opacity: 0, scale: 0.5 }} transition={{ duration: 0.25 }}>
+                  {theme === "dark" ? <FaSun /> : <FaMoon />}
+                </motion.span>
+              </AnimatePresence>
+            </button>
           </div>
         </motion.header>
 
-        <AnimatePresence>
-          {menu && (
-            <motion.div className="drawer" initial={{ clipPath: "circle(0% at 92% 4%)" }} animate={{ clipPath: "circle(150% at 92% 4%)" }} exit={{ clipPath: "circle(0% at 92% 4%)" }} transition={{ duration: 0.6, ease: [0.76, 0, 0.24, 1] }}>
-              <button className="drawer-close" onClick={() => setMenu(false)} aria-label="Close menu"><FaXmark /></button>
-              <nav className="drawer-links">
-                {NAV.map((x, i) => (
-                  <motion.a key={x} href={`#${x.toLowerCase()}`} onClick={() => setMenu(false)} initial={{ opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.25 + i * 0.07, duration: 0.5, ease: EASE }}>
-                    {x}
-                  </motion.a>
-                ))}
-              </nav>
-              <p className="drawer-foot">{EMAIL}</p>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {/* BOTTOM DOCK NAV */}
+        <div className="dock-wrap">
+          <motion.nav className="dock" aria-label="Sections" initial={{ y: 90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.7, delay: 0.5, ease: EASE }}>
+            {NAV.map(({ id, label, icon: Icon }) => (
+              <a key={id} href={`#${id}`} className={active === id ? "on" : ""} aria-label={label} aria-current={active === id ? "true" : undefined}>
+                {active === id && <motion.span layoutId="dock-pill" className="dock-pill" transition={{ type: "spring", stiffness: 380, damping: 32 }} />}
+                <Icon className="dock-ico" />
+                <span className="dock-label">{label}</span>
+              </a>
+            ))}
+          </motion.nav>
+        </div>
 
         {/* HERO */}
         <section className="hero">
           <div className="hero-layout">
-            <motion.div className="hero-copy" initial="hidden" animate="visible" variants={{ visible: { transition: { staggerChildren: 0.1, delayChildren: 0.1 } } }}>
+            <motion.div className="hero-copy" initial="hidden" animate="visible" variants={{ visible: { transition: { staggerChildren: 0.1, delayChildren: 0.15 } } }}>
               <motion.p variants={reveal} className="status"><i className="dot" /> Available for opportunities</motion.p>
-              <motion.h1 variants={reveal}>Hi, I&apos;m <span className="grad-text">Rohan Singh.</span></motion.h1>
-              <motion.p variants={reveal} className="role-line"><span className="prompt">&gt;</span> I&apos;m a <span className="role">{role}</span><span className="caret" /></motion.p>
+              <motion.h1 variants={reveal}>Hi, I&apos;m Rohan Singh.</motion.h1>
+              <motion.p variants={reveal} className="role-line"><span className="role">{role}</span><span className="caret" /></motion.p>
               <motion.p variants={reveal} className="intro">I build fast, responsive web and mobile products, from the Next.js interface to the PHP and MySQL services behind it. Currently at ENATS LLP in Mumbai.</motion.p>
               <motion.div variants={reveal}><ResumeButtons /></motion.div>
               <motion.div variants={reveal} className="socials">
@@ -508,114 +475,83 @@ export default function Home() {
               </motion.div>
             </motion.div>
 
-            <motion.div className="hero-art" initial={{ opacity: 0, y: 40, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 1, delay: 0.4, ease: EASE }}>
+            <motion.div className="hero-art" initial={{ opacity: 0, y: 40, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 1, delay: 0.35, ease: EASE }}>
               <motion.div className="photo-wrap" style={{ y: photoY }}>
                 <Tilt className="photo-tilt">
-                  <div className="ide">
-                    <div className="ide-in">
-                      <div className="ide-bar">
-                        <i /><i /><i />
-                        <span className="ide-file">rohan.jsx</span>
-                        <span className="ide-live"><i className="dot" /> live</span>
-                      </div>
-                      <div className="photo-frame">
-                        {imgOk ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img className="photo" src={PHOTO_FILE} alt="Rohan Singh" onError={() => setImgOk(false)} />
-                        ) : (
-                          <div className="photo-fallback">RS</div>
-                        )}
-                        <div className="photo-tint" />
-                        <div className="photo-shade" />
-                        <i className="scan" />
-                        <i className="corner tl" /><i className="corner tr" /><i className="corner bl" /><i className="corner br" />
-                        <div className="photo-caption">
-                          <h3>Rohan Singh</h3>
-                          <p>Full Stack Developer, ENATS LLP</p>
-                        </div>
-                      </div>
-                      <div className="ide-code" aria-hidden="true">
-                        <span className="ln"><span className="k">const</span> <span className="f">rohan</span> = {"{"}</span>
-                        <span className="ln">{"  "}role: <span className="s">&quot;Full Stack Dev&quot;</span>,</span>
-                        <span className="ln">{"  "}stack: [<span className="s">&quot;Next&quot;</span>, <span className="s">&quot;PHP&quot;</span>],</span>
-                        <span className="ln">{"  "}openToWork: <span className="n">true</span>,</span>
-                        <span className="ln">{"}"};</span>
-                        <span className="ln"><span className="cm">// </span><span className="f">shipIt</span>()<span className="caret" /></span>
+                  <div className="photo-card">
+                    <div className="photo-frame">
+                      {imgOk ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img className="photo" src={PHOTO_FILE} alt="Rohan Singh" onError={() => setImgOk(false)} />
+                      ) : (
+                        <div className="photo-fallback">RS</div>
+                      )}
+                      <div className="photo-shade" />
+                      <i className="scan" />
+                      <div className="photo-caption">
+                        <h3>Rohan Singh</h3>
+                        <p>Full Stack Developer, ENATS LLP</p>
                       </div>
                     </div>
                   </div>
                 </Tilt>
                 <motion.div className="fchip c1" animate={{ y: [0, -8, 0] }} transition={{ duration: 4.2, repeat: Infinity, ease: "easeInOut" }}><SiNextdotjs /> Next.js</motion.div>
                 <motion.div className="fchip c2" animate={{ y: [0, 8, 0] }} transition={{ duration: 4.8, repeat: Infinity, ease: "easeInOut" }}><SiPhp /> PHP &amp; MySQL</motion.div>
-                <motion.div className="fchip c3" animate={{ y: [0, -6, 0] }} transition={{ duration: 5.2, repeat: Infinity, ease: "easeInOut" }}><FaLocationDot /> Mumbai {time && `· ${time}`}</motion.div>
               </motion.div>
             </motion.div>
           </div>
         </section>
 
-        {/* TECH MARQUEE */}
-        <div className="marquee" aria-hidden="true">
-          <div className="marquee-track">
-            {[0, 1].map((k) =>
-              skills.map((s) => {
-                const Icon = s.icon;
-                return <span className="marquee-item" key={`${s.name}-${k}`}><Icon /> {s.name}</span>;
-              })
-            )}
-          </div>
-        </div>
-
-        {/* ABOUT */}
+        {/* ABOUT: bento layout */}
         <section className="section about" id="about">
-          <div className="about-grid">
-            <div>
-              <Heading lines={["Curious first,", "practical always."]} />
-              <motion.div className="about-text" variants={reveal} {...inView}>
-                <p>I&apos;m a Full Stack Developer at <strong>ENATS LLP</strong>, working across web and mobile features, PHP backend services, APIs, databases and deployment troubleshooting.</p>
-                <p>I like taking a real requirement, understanding the problem underneath it and turning it into something responsive, maintainable and easy to use.</p>
-                <a className="text-link" href="#journey">See my journey <FaArrowRight /></a>
+          <Heading lines={["Curious first,", "practical always."]} />
+          <div className="bento">
+            <motion.div className="card b-bio spot" onMouseMove={spot} variants={reveal} {...inView}>
+              <h3>About me</h3>
+              <p>I&apos;m a Full Stack Developer at <strong>ENATS LLP</strong>, working across web and mobile features, PHP backend services, APIs, databases and deployment troubleshooting.</p>
+              <p>I like taking a real requirement, understanding the problem underneath it and turning it into something responsive, maintainable and easy to use.</p>
+              <a className="text-link" href="#journey">See my journey <FaArrowUpRightFromSquare /></a>
+            </motion.div>
+
+            {stats.map((s, i) => (
+              <motion.div className="card b-stat spot" key={s.label} onMouseMove={spot} variants={reveal} custom={i + 1} {...inView}>
+                <strong><CountUp to={s.to} suffix={s.suffix} /></strong>
+                <span>{s.label}</span>
               </motion.div>
-            </div>
-            <div className="stats">
-              {stats.map((s, i) => (
-                <motion.div className="stat spot" key={s.label} onMouseMove={spot} variants={reveal} custom={i} {...inView}>
-                  <strong><CountUp to={s.to} suffix={s.suffix} /></strong>
-                  <span>{s.label}</span>
-                </motion.div>
-              ))}
-            </div>
+            ))}
+
+            <motion.div className="card b-loc spot" onMouseMove={spot} variants={reveal} custom={4} {...inView}>
+              <FaLocationDot className="b-ico" />
+              <strong>Mumbai, India</strong>
+              <span>{time ? `Local time ${time}` : "Local time"}</span>
+            </motion.div>
+
+            <motion.div className="card b-now spot" onMouseMove={spot} variants={reveal} custom={5} {...inView}>
+              <h3>Right now</h3>
+              <p>Shipping web and mobile features, building admin modules and keeping production healthy at ENATS LLP.</p>
+            </motion.div>
           </div>
         </section>
 
-        {/* SKILLS */}
+        {/* SKILLS: one card per category */}
         <section className="section" id="skills">
           <div className="split">
             <Heading lines={["The tools I use", "to build things."]} />
             <motion.p className="summary" variants={reveal} {...inView}>Languages, frameworks and platforms I use to build interfaces, connect services and work with data.</motion.p>
           </div>
-          <div className="tabs" role="tablist">
-            {CATS.map((c) => (
-              <button key={c} role="tab" aria-selected={cat === c} className={`tab ${cat === c ? "on" : ""}`} onClick={() => setCat(c)}>
-                {cat === c && <motion.span layoutId="tab-pill" className="tab-pill" transition={{ type: "spring", stiffness: 400, damping: 32 }} />}
-                <span>{c}</span>
-              </button>
+          <div className="skills-grid">
+            {CATS.map((c, ci) => (
+              <motion.div key={c} className="card skill-card spot" onMouseMove={spot} variants={reveal} custom={ci} {...inView}>
+                <h3>{c}</h3>
+                <ul>
+                  {skills.filter((s) => s.cat === c).map((s) => {
+                    const Icon = s.icon;
+                    return <li key={s.name}><Icon /><span>{s.name}</span></li>;
+                  })}
+                </ul>
+              </motion.div>
             ))}
           </div>
-          <motion.div className="skills-grid" layout>
-            <AnimatePresence mode="popLayout">
-              {shown.map((s, i) => {
-                const Icon = s.icon;
-                return (
-                  <motion.div key={s.name} className="skill spot" layout onMouseMove={spot}
-                    initial={{ opacity: 0, scale: 0.92, y: 18 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.92 }}
-                    transition={{ duration: 0.4, delay: i * 0.05, ease: EASE }} whileHover={{ y: -5 }}>
-                    <Icon className="skill-icon" />
-                    <span>{s.name}</span>
-                  </motion.div>
-                );
-              })}
-            </AnimatePresence>
-          </motion.div>
         </section>
 
         {/* PROJECTS */}
@@ -625,23 +561,24 @@ export default function Home() {
             <motion.p className="summary" variants={reveal} {...inView}>Professional platforms and personal builds, with what I did on each.</motion.p>
           </div>
           <div className="projects">
-            {projects.map((p, i) => (
+            {projects.map((p) => (
               <motion.article key={p.title} className={`project spot ${p.tone}`} onMouseMove={spot} variants={reveal} {...inView}>
-                <div className="project-head">
+                <div className="project-side">
                   <span className="project-kind">{p.kind}</span>
-                  <span className="project-idx">{String(i + 1).padStart(2, "0")}</span>
+                  <h3>{p.title}</h3>
                 </div>
-                <h3>{p.title}</h3>
-                <p className="project-text">{p.text}</p>
-                <ul className="project-points">{p.points.map((x) => <li key={x}>{x}</li>)}</ul>
-                <div className="chips">{p.stack.map((s) => <span key={s}>{s}</span>)}</div>
-                <div className="project-links">
-                  {p.links.map((l) => {
-                    const Icon = l.icon || FaArrowUpRightFromSquare;
-                    return l.href
-                      ? <a key={l.label} className="project-link" href={l.href} target="_blank" rel="noreferrer"><Icon /> {l.label}</a>
-                      : <span key={l.label} className="project-link muted">{l.label}</span>;
-                  })}
+                <div className="project-body">
+                  <p className="project-text">{p.text}</p>
+                  <ul className="project-points">{p.points.map((x) => <li key={x}>{x}</li>)}</ul>
+                  <div className="chips">{p.stack.map((s) => <span key={s}>{s}</span>)}</div>
+                  <div className="project-links">
+                    {p.links.map((l) => {
+                      const Icon = l.icon || FaArrowUpRightFromSquare;
+                      return l.href
+                        ? <a key={l.label} className="project-link" href={l.href} target="_blank" rel="noreferrer"><Icon /> {l.label}</a>
+                        : <span key={l.label} className="project-link muted">{l.label}</span>;
+                    })}
+                  </div>
                 </div>
               </motion.article>
             ))}
@@ -654,10 +591,10 @@ export default function Home() {
           <div className="timeline" ref={timelineRef}>
             <div className="timeline-line"><motion.div className="timeline-fill" style={{ scaleY: tlScale }} /></div>
             {experience.map((e) => (
-              <motion.div className="timeline-row" key={e.title} initial={{ opacity: 0, x: -30 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true, amount: 0.3 }} transition={{ duration: 0.7, ease: EASE }}>
+              <motion.div className="timeline-row" key={e.title} initial={{ opacity: 0, x: -24 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true, amount: 0.25 }} transition={{ duration: 0.7, ease: EASE }}>
                 <span className="timeline-dot" />
-                <span className="timeline-date">{e.date}</span>
-                <div>
+                <div className="card timeline-card">
+                  <span className="timeline-date">{e.date}</span>
                   <h3>{e.title}</h3>
                   <p className="timeline-place">{e.place}</p>
                   <p>{e.text}</p>
@@ -708,18 +645,6 @@ export default function Home() {
           <span>Designed and built by Rohan Singh</span>
           <span>© 2026</span>
         </footer>
-
-        <AnimatePresence>
-          {showTop && (
-            <motion.a href="#home" className="to-top" aria-label="Back to top" initial={{ opacity: 0, scale: 0.5, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.5, y: 20 }} whileHover={{ y: -4 }}>
-              <svg viewBox="0 0 48 48" className="ring" aria-hidden="true">
-                <circle cx="24" cy="24" r="22" className="ring-bg" />
-                <motion.circle cx="24" cy="24" r="22" className="ring-fg" style={{ pathLength: progress }} />
-              </svg>
-              <FaArrowRight style={{ transform: "rotate(-90deg)" }} />
-            </motion.a>
-          )}
-        </AnimatePresence>
 
         <AnimatePresence>
           {toast && (
